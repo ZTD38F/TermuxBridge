@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+import subprocess
 from pathlib import Path
 import tempfile
 import threading
@@ -33,6 +34,24 @@ class ModernizationTests(unittest.TestCase):
         with ThreadPoolExecutor(4) as pool:
             result=list(pool.map(lambda _:q.submit("health",root=self.root,idempotency_key=key),range(8)))
         self.assertEqual(len({r["id"] for r in result}),1)
+        self.assertEqual(q.listing(root=self.root)["counts"],{"QUEUED":1})
+    def test_fresh_queue_cross_process_initialization(self):
+        # Exercise the actual cross-generation initialization boundary.
+        program=("import json,sys;from runtime import queue_core as q;"
+                 "print(json.dumps(q.submit('health',root=sys.argv[1],idempotency_key='c'*32)))")
+        procs=[subprocess.Popen([os.sys.executable,"-c",program,str(self.root)],
+                    stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True) for _ in range(6)]
+        results=[]
+        try:
+            for proc in procs:
+                out,err=proc.communicate(timeout=12)
+                self.assertEqual(proc.returncode,0,err)
+                results.append(json.loads(out))
+        finally:
+            for proc in procs:
+                if proc.poll() is None:
+                    proc.terminate();proc.communicate(timeout=3)
+        self.assertEqual(len({r["id"] for r in results}),1)
         self.assertEqual(q.listing(root=self.root)["counts"],{"QUEUED":1})
     def test_retry_resets_previous_timestamps_and_capacity(self):
         old=q.submit("health",root=self.root)
