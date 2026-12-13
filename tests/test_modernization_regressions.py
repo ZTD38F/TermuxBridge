@@ -18,6 +18,27 @@ class ModernizationTests(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root=Path(self.temp.name)
+    def test_all_deployed_core_schemas_remain_immutable(self):
+        fixture=Path(__file__).parent/"fixtures/core_contract_v1_2_38.json"
+        old=json.loads(fixture.read_text())
+        current={t["name"]:t["inputSchema"] for t in b.TOOLS}
+        self.assertEqual(len(old),31)
+        self.assertEqual({name:current.get(name) for name in old},old)
+    def test_legacy_queue_schema_immutable(self):
+        tools={t["name"]:t["inputSchema"] for t in b.TOOLS}
+        self.assertEqual(tools["queue_submit"],b.schema({
+            "task":{"type":"string","enum":["health","script"]},
+            "script":{"type":"string"},
+            "priority":{"type":"integer","minimum":0,"maximum":9,"default":5}},["task"]))
+        self.assertEqual(tools["queue_submit_idempotent"]["required"],["task","idempotency_key"])
+        with patch.object(q,"submit",return_value={"id":"fixture"}) as submit:
+            b.call("queue_submit",{"task":"health"})
+            submit.assert_called_once_with("health",None,5)
+            submit.reset_mock()
+            b.call("queue_submit_idempotent",{"task":"health","idempotency_key":"a"*32})
+            submit.assert_called_once_with("health",None,5,idempotency_key="a"*32)
+            with self.assertRaises(ValueError):
+                b.call("queue_submit_idempotent",{"task":"health"})
     def test_queue_replay_after_lost_reply_and_missing_script(self):
         path=self.root/"test.sh"; path.write_text("exit 0\n")
         key="a"*32

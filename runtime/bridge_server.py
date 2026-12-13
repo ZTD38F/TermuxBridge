@@ -2,7 +2,7 @@
 """Small dependency-free MCP stdio server for a private Termux bridge."""
 from __future__ import annotations
 
-BRIDGE_VERSION = "1.2.39"
+BRIDGE_VERSION = "1.2.40"
 
 import hashlib
 import hmac
@@ -90,7 +90,8 @@ TOOLS = [
     {"name": "stop_job", "title": "Stop tracked job", "description": "Send SIGTERM to an identity-verified job launched by this bridge, never SIGKILL.", "inputSchema": schema({"job_id": {"type": "string", "pattern": "^[0-9]{8}T[0-9]{6}Z-[0-9]+$"}}, ["job_id"]), "annotations": {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False}},
     {"name": "job_status", "title": "Check background job", "description": "Check whether a bridge job is still running.", "inputSchema": schema({"job_id": {"type": "string", "pattern": "^[0-9]{8}T[0-9]{6}Z-[0-9]+$"}}, ["job_id"]), "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
     {"name": "read_job_log", "title": "Read background job log", "description": "Read the tail of a background job log without exposing bridge secrets.", "inputSchema": schema({"job_id": {"type": "string"}, "max_chars": {"type": "integer", "minimum": 1, "maximum": 256_000, "default": 20000}}, ["job_id"]), "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
-    {"name": "queue_submit", "title": "Queue a durable Termux task", "description": "Submit a named health check or existing .sh inside the bridge root. SQLite stores no command arguments or credentials.", "inputSchema": schema({"task": {"type": "string", "enum": ["health", "script"]}, "script": {"type": "string"}, "priority": {"type": "integer", "minimum": 0, "maximum": 9, "default": 5}, "idempotency_key": {"type": "string", "pattern": "^[a-f0-9]{32,64}$"}}, ["task"]), "annotations": {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": True}},
+    {"name": "queue_submit", "title": "Queue a durable Termux task", "description": "Submit a named health check or existing .sh inside the bridge root. SQLite stores no command arguments or credentials.", "inputSchema": schema({"task": {"type": "string", "enum": ["health", "script"]}, "script": {"type": "string"}, "priority": {"type": "integer", "minimum": 0, "maximum": 9, "default": 5}}, ["task"]), "annotations": {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": True}},
+    {"name": "queue_submit_idempotent", "title": "Queue a durable task with replay protection", "description": "Submit one named task with a required opaque idempotency key; replay returns the original task ID and state.", "inputSchema": schema({"task": {"type": "string", "enum": ["health", "script"]}, "script": {"type": "string"}, "priority": {"type": "integer", "minimum": 0, "maximum": 9, "default": 5}, "idempotency_key": {"type": "string", "pattern": "^[a-f0-9]{32,64}$"}}, ["task", "idempotency_key"]), "annotations": {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": True}},
     {"name": "queue_list", "title": "List queued tasks", "description": "List persistent queue states, IDs and result codes.", "inputSchema": schema({"limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 25}}), "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
     {"name": "queue_status", "title": "Inspect queued task", "description": "Read persisted task state and recorded exit status.", "inputSchema": schema({"id": {"type": "string", "pattern": "^[0-9a-f]{32}$"}}, ["id"]), "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
     {"name": "queue_cancel", "title": "Cancel queued task", "description": "Cancel pending task or request termination of a running managed task.", "inputSchema": schema({"id": {"type": "string", "pattern": "^[0-9a-f]{32}$"}}, ["id"]), "annotations": {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False}},
@@ -318,7 +319,13 @@ def call(name, a):
     if name == "ecosystem_chaos_test":
         return ecosystem_core.chaos_selftest()
     if name == "queue_submit":
-        return queue_core.submit(a["task"], a.get("script"), a.get("priority", 5), idempotency_key=a.get("idempotency_key"))
+        return queue_core.submit(a["task"], a.get("script"), a.get("priority", 5))
+    if name == "queue_submit_idempotent":
+        if not isinstance(a,dict) or not {"task","idempotency_key"}<=a.keys() or set(a)-{"task","script","priority","idempotency_key"}:
+            raise ValueError("invalid idempotent queue request")
+        if not isinstance(a["idempotency_key"],str):
+            raise ValueError("idempotency key required")
+        return queue_core.submit(a["task"], a.get("script"), a.get("priority", 5), idempotency_key=a["idempotency_key"])
     if name == "queue_list":
         return queue_core.listing(a.get("limit", 25))
     if name == "queue_status":

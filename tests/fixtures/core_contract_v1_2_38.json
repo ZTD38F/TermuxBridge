@@ -1,0 +1,515 @@
+{
+  "addon_status": {
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "type": "object"
+  },
+  "bridge_diagnostics": {
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "type": "object"
+  },
+  "ecosystem_adapter_status": {
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "type": "object"
+  },
+  "ecosystem_backup_create": {
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "type": "object"
+  },
+  "ecosystem_backup_list": {
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "type": "object"
+  },
+  "ecosystem_backup_restore": {
+    "additionalProperties": false,
+    "properties": {
+      "confirm": {
+        "default": false,
+        "type": "boolean"
+      },
+      "name": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "name"
+    ],
+    "type": "object"
+  },
+  "ecosystem_backup_verify": {
+    "additionalProperties": false,
+    "properties": {
+      "name": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "name"
+    ],
+    "type": "object"
+  },
+  "ecosystem_chaos_test": {
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "type": "object"
+  },
+  "ecosystem_dashboard": {
+    "additionalProperties": false,
+    "properties": {
+      "html": {
+        "default": false,
+        "type": "boolean"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "job_status": {
+    "additionalProperties": false,
+    "properties": {
+      "job_id": {
+        "pattern": "^[0-9]{8}T[0-9]{6}Z-[0-9]+$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "type": "object"
+  },
+  "list_files": {
+    "additionalProperties": false,
+    "properties": {
+      "limit": {
+        "default": 100,
+        "maximum": 500,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "path": {
+        "default": ".",
+        "type": "string"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "list_files_page": {
+    "additionalProperties": false,
+    "properties": {
+      "limit": {
+        "default": 100,
+        "maximum": 1000,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "offset": {
+        "default": 0,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "path": {
+        "default": ".",
+        "type": "string"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "queue_cancel": {
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "pattern": "^[0-9a-f]{32}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "type": "object"
+  },
+  "queue_list": {
+    "additionalProperties": false,
+    "properties": {
+      "limit": {
+        "default": 25,
+        "maximum": 100,
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "queue_retry": {
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "pattern": "^[0-9a-f]{32}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "type": "object"
+  },
+  "queue_status": {
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "pattern": "^[0-9a-f]{32}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "type": "object"
+  },
+  "queue_submit": {
+    "additionalProperties": false,
+    "properties": {
+      "priority": {
+        "default": 5,
+        "maximum": 9,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "script": {
+        "type": "string"
+      },
+      "task": {
+        "enum": [
+          "health",
+          "script"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "task"
+    ],
+    "type": "object"
+  },
+  "read_job_log": {
+    "additionalProperties": false,
+    "properties": {
+      "job_id": {
+        "type": "string"
+      },
+      "max_chars": {
+        "default": 20000,
+        "maximum": 256000,
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "type": "object"
+  },
+  "read_job_log_extended": {
+    "additionalProperties": false,
+    "properties": {
+      "job_id": {
+        "pattern": "^[0-9]{8}T[0-9]{6}Z-[0-9]+$",
+        "type": "string"
+      },
+      "max_chars": {
+        "default": 20000,
+        "maximum": 1000000,
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "type": "object"
+  },
+  "read_text": {
+    "additionalProperties": false,
+    "properties": {
+      "max_chars": {
+        "default": 100000,
+        "maximum": 512000,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "path": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "path"
+    ],
+    "type": "object"
+  },
+  "read_text_chunk": {
+    "additionalProperties": false,
+    "properties": {
+      "include_sha256": {
+        "default": false,
+        "type": "boolean"
+      },
+      "max_chars": {
+        "default": 100000,
+        "maximum": 2000000,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "offset": {
+        "default": 0,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "path": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "path"
+    ],
+    "type": "object"
+  },
+  "run_command": {
+    "additionalProperties": false,
+    "properties": {
+      "argv": {
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 200,
+        "minItems": 1,
+        "type": "array"
+      },
+      "cwd": {
+        "default": ".",
+        "type": "string"
+      },
+      "timeout_seconds": {
+        "default": 30,
+        "maximum": 1800,
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "argv"
+    ],
+    "type": "object"
+  },
+  "run_command_extended": {
+    "additionalProperties": false,
+    "properties": {
+      "argv": {
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 4096,
+        "minItems": 1,
+        "type": "array"
+      },
+      "cwd": {
+        "default": ".",
+        "type": "string"
+      },
+      "max_output_chars": {
+        "default": 256000,
+        "maximum": 1000000,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "timeout_seconds": {
+        "default": 30,
+        "maximum": 1800,
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "argv"
+    ],
+    "type": "object"
+  },
+  "search_text": {
+    "additionalProperties": false,
+    "properties": {
+      "limit": {
+        "default": 100,
+        "maximum": 500,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "path": {
+        "default": ".",
+        "type": "string"
+      },
+      "query": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "type": "object"
+  },
+  "search_text_page": {
+    "additionalProperties": false,
+    "properties": {
+      "limit": {
+        "default": 100,
+        "maximum": 1000,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "max_file_bytes": {
+        "default": 2000000,
+        "maximum": 32000000,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "offset": {
+        "default": 0,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "path": {
+        "default": ".",
+        "type": "string"
+      },
+      "query": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "type": "object"
+  },
+  "spotify_migrator": {
+    "additionalProperties": false,
+    "properties": {
+      "action": {
+        "enum": [
+          "snapshot",
+          "resolve",
+          "plan",
+          "apply",
+          "verify",
+          "status"
+        ],
+        "type": "string"
+      },
+      "background": {
+        "default": true,
+        "type": "boolean"
+      },
+      "project_dir": {
+        "default": "storage/downloads/Spotify_V3.1/work_v31/package",
+        "type": "string"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "type": "object"
+  },
+  "start_job": {
+    "additionalProperties": false,
+    "properties": {
+      "argv": {
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 200,
+        "minItems": 1,
+        "type": "array"
+      },
+      "cwd": {
+        "default": ".",
+        "type": "string"
+      }
+    },
+    "required": [
+      "argv"
+    ],
+    "type": "object"
+  },
+  "start_job_extended": {
+    "additionalProperties": false,
+    "properties": {
+      "argv": {
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 4096,
+        "minItems": 1,
+        "type": "array"
+      },
+      "cwd": {
+        "default": ".",
+        "type": "string"
+      }
+    },
+    "required": [
+      "argv"
+    ],
+    "type": "object"
+  },
+  "stop_job": {
+    "additionalProperties": false,
+    "properties": {
+      "job_id": {
+        "pattern": "^[0-9]{8}T[0-9]{6}Z-[0-9]+$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "type": "object"
+  },
+  "termux_status": {
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "type": "object"
+  },
+  "write_text": {
+    "additionalProperties": false,
+    "properties": {
+      "content": {
+        "type": "string"
+      },
+      "expected_sha256": {
+        "type": "string"
+      },
+      "path": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "path",
+      "content"
+    ],
+    "type": "object"
+  }
+}
