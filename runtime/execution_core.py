@@ -96,6 +96,7 @@ def execute(argv, cwd, timeout=30, max_output_chars=DEFAULT_OUTPUT,
     timed_out = False
     cancelled = False
     memory_exceeded = False
+    output_incomplete = False
     try:
         proc = subprocess.Popen(
             [__import__("sys").executable, "-c", _CPU_LIMIT_SHIM,
@@ -119,10 +120,17 @@ def execute(argv, cwd, timeout=30, max_output_chars=DEFAULT_OUTPUT,
                         _terminate_child(proc)
                 if cancel is not None and cancel.is_set():
                     cancelled = True
+                    output_incomplete = not eof
                     _terminate_child(proc)
-                if time.monotonic() - start >= timeout and proc.poll() is None:
+                    break
+                # Deadline covers inherited output pipes, even after the
+                # leader exits. Never signal an unverified reused PGID.
+                if time.monotonic() - start >= timeout:
                     timed_out = True
-                    _terminate_child(proc)
+                    output_incomplete = not eof
+                    if proc.poll() is None:
+                        _terminate_child(proc)
+                    break
                 for key, _ in selector.select(timeout=0.1):
                     try:
                         data = os.read(key.fd, 65536)
@@ -137,12 +145,13 @@ def execute(argv, cwd, timeout=30, max_output_chars=DEFAULT_OUTPUT,
                     if len(tail) > max_output_chars:
                         del tail[:len(tail) - max_output_chars]
                 if eof and proc.poll() is None:
-                    proc.wait(timeout=max(0.1, timeout))
+                    time.sleep(0.05)
         code = proc.wait()
         return {
             "exit_code": code,
             "output": tail.decode("utf-8", errors="replace"),
-            "truncated": total_bytes > max_output_chars,
+            "truncated": total_bytes > max_output_chars or output_incomplete,
+            "output_incomplete": output_incomplete,
             "total_output_bytes": total_bytes,
             "timed_out": timed_out,
             "cancelled": cancelled,

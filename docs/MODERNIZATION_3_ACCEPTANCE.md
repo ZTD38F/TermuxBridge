@@ -1,0 +1,55 @@
+# TermuxBridge 3.0 modernization — acceptance contract
+
+The owner-approved 30×5 scope is tracked below. This is a staged engineering program, not a declaration that all work is complete. A package is verified only after the applicable implementation, regression and independent real-client checks pass. Preserve existing tool contracts, the stable deployment channel, addon ownership, Android permission boundaries, and the single queue. Do not replay an unknown mutation.
+
+## Foundation candidate (v1.2.40)
+
+- Additive diagnostic toolkit: `toolkit_discover`, `toolkit_run`, `toolkit_batch`. Explicit read-only allowlist; validate the full batch before dispatch; at most 8 operations and 64 KB per result. Registration is not availability. The catalog hash is independent of listing order.
+- Required opaque 32–64 hex `idempotency_key` for the additive `queue_submit_idempotent` tool. The original `queue_submit` schema is unchanged. Exact request replay returns the original task ID and recorded state; conflicting reuse fails. It does not claim exactly-once execution of arbitrary scripts. An interrupted script still requires review.
+- Bound command completion even when a descendant retains stdout or stdout closes before the leader exits; mark incomplete output explicitly; never signal an unverified reused process group.
+- Concurrent background jobs use private unique pending log files. Status verifies PID birth identity. Chunk reads honor the advertised default of no full-file hash. Search handles shared-storage paths and avoids symlink entries.
+- Failed addon registration cannot publish a partial virtual scheme. Preserve the legacy `isolated` field (circuit-breaker state), and explicitly distinguish it from actual process isolation.
+- Existing runtime compatibility and release bundle retained. The v1.2.39 release was correctly refused by the deployed updater because it altered the legacy queue schema. v1.2.40 restores it and uses an additive tool. No permissions expanded or production restart required for candidate testing.
+
+## Scope matrix
+
+Every ID below remains open until its complete acceptance is independently evidenced. The foundation candidate contributes to 01.01–01.04, 03.02–03.05, 04.01–04.03, 06.01/06.04, 16.04, 23.01/23.04/23.05 and 28.01; contributions are not blanket completion.
+
+| Group | Five original acceptance packages (01–05 in order) |
+|---|---|
+| 01 Capability Intelligence | capability registry; registration/authorization/runtime/effect distinction; native routing; invalidation-aware cache; diagnostic reason and recovery |
+| 02 MCP | verify protocol/SDK; compatible next protocol; session-independent execution; stable tool schemas/cache; supported Tasks and Apps |
+| 03 Code Mode | catalog token baseline; compact discovery; consistent results; typed batch; minimal expandable responses |
+| 04 Transactions | IDs/idempotency; preconditions; UNKNOWN reconciliation; fencing/leases; evidence |
+| 05 Authorization | separate roles; policy across methods; secret protection; injection handling; revocation/replay/client isolation |
+| 06 Addons | dependency/lifecycle audit; worker isolation; resource limits; circuit breaker; independent update/test |
+| 07 Transport | network handover; failure classification; reconnect without replay; backoff/jitter/deadlines; backpressure |
+| 08 Release | provenance/integrity; schema compatibility; in-flight updates; interrupted/full-disk recovery; rollback/retention |
+| 09 Energy | idle baseline; fewer wakeups; profiles; compatible batch scheduling; wake-lock lifetime |
+| 10 Thermal | available sensors; worker adaptation; thermal throttle; authorized offload; efficiency benchmark |
+| 11 Scheduler | upstream check; registration/effect/heartbeat; missed jobs; Doze/boot/low battery; single scheduler |
+| 12 Android layer | allowed APIs; intents; document/media picker; events/results; companion evaluation |
+| 13 App inventory | names/IDs/versions; categories/state; intents; allowed storage info; incremental changes |
+| 14 Permissions | SAF registry; scope/lifetime; revoked grants; probe vs denial; graceful degradation |
+| 15 Artifacts | identifiers; streaming; resumable transfers; source/target hashes; actual client file delivery |
+| 16 Storage | file/content URI abstraction; incremental index; sizes/duplicates; stale index/symlink/races; cache/free space |
+| 17 Photo Intelligence | source availability; MediaStore changes; RU/LV/EN retrieval; separate originals; stale-only reprocessing |
+| 18 Media Catalog | unified media discovery; document text; duplicate classes; content/metadata search; stable references |
+| 19 Compute routing | cost comparison; minimal authorized data; existing server queues; integrity; offline fallback |
+| 20 Search | federated indexes; source provenance; multilingual ranking; deduplication; real artifact delivery |
+| 21 Technology | baseline; hotspots; comparable alternatives; measured replacement; safe legacy retirement |
+| 22 Events | watchers; debounce; checkpoints; reconciliation; reduce polling |
+| 23 Jobs | unify lifecycle; dependencies; priority; cancellation/children; resume/reconcile |
+| 24 Recovery | root causes; bounded procedures; avoid loops; regression learning; independent verification |
+| 25 Dashboard | adaptive UI; operation journals; permission status; existing UI actions; mobile E2E |
+| 26 Bridges | discovery format; evidence/errors; update principles; device routing; existing work registry |
+| 27 Adapters | scope separation; official APIs; resilient browser fallback; authorization; composed verified operations |
+| 28 Testing | tool contracts; real Android; fault injection; multiple clients/protocols; stability |
+| 29 Supply chain | dependencies/licenses; SBOM; reproducibility; vulnerabilities; clean install/update |
+| 30 Continuity | original criteria; error/regression records; comparable benchmarks; post-deploy independent E2E; canonical closure |
+
+## Evidence gate
+
+Start from the deployed stable generation and preserve any newer stable-only fixes when reconciling main. Test on a disposable Linux workspace and a private Android candidate before production rollout; do not copy credentials or user data into fixtures. Validate existing MCP Apps and addon contracts. Use the existing release workflow and transactional updater; check the resulting generation, authenticated local service and tunnel separately, then invoke real tools from each supported client. A successful command, CI run or remote catalog alone is not full end-to-end acceptance.
+
+Background work must honor Android quotas and power restrictions. A disabled or missing grant remains a documented limitation, not permission to bypass it. New protocol features require conformance and actual host support, not merely a version string. No automatic external data transfer or destructive operation may be inferred from this contract.

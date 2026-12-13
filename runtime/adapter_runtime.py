@@ -130,5 +130,7 @@ class AdapterRegistry:
         with self.lock:
             now=time.monotonic()
             return {name:{**self.info[name],
-                          "isolated":self.blocked_until.get(name,0)>now}
+                          "isolated":self.blocked_until.get(name,0)>now,
+                          "circuit_open":self.blocked_until.get(name,0)>now,
+                          "process_isolation":False}
                     for name in BUILTINS}
