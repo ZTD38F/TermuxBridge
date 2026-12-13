@@ -31,44 +31,74 @@ def root_dir():
     return Path(os.environ.get("TERMUXBRIDGE_ROOT", Path.home() / "termux-mcp-bridge")).resolve()
 
 
+@contextlib.contextmanager
+def _schema_lock(folder):
+    # journal_mode changes are not reliably covered by SQLite busy_timeout
+    # during concurrent first connections. Use the same private lock across
+    # worker threads and coexisting A/B backend generations.
+    fd=os.open(folder/".queue-schema.lock",os.O_CREAT|os.O_RDWR|getattr(os,"O_NOFOLLOW",0),0o600)
+    try:
+        deadline=time.monotonic()+DB_TIMEOUT
+        while True:
+            try:
+                fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic()>=deadline:
+                    raise RuntimeError("queue schema initialization busy")
+                time.sleep(0.02)
+        yield
+    finally:
+        os.close(fd)
+
+
 def queue_db(root=None):
     root = Path(root) if root is not None else root_dir()
     folder = root / "state"
     folder.mkdir(parents=True, exist_ok=True)
     folder.chmod(0o700)
     path = folder / "queue.sqlite3"
-    db = sqlite3.connect(path, timeout=DB_TIMEOUT)
-    try:
-        db.execute("PRAGMA busy_timeout=5000")
-        db.execute("PRAGMA journal_mode=WAL")
-        db.execute("""CREATE TABLE IF NOT EXISTS queue (
-            id TEXT PRIMARY KEY,
-            task TEXT NOT NULL,
-            script TEXT,
-            priority INTEGER NOT NULL,
-            state TEXT NOT NULL,
-            created_at INTEGER NOT NULL,
-            updated_at INTEGER NOT NULL,
-            started_at INTEGER,
-            finished_at INTEGER,
-            exit_code INTEGER,
-            attempts INTEGER NOT NULL DEFAULT 0,
-            cancel_requested INTEGER NOT NULL DEFAULT 0,
-            result_code TEXT
-        )""")
-        db.execute("CREATE INDEX IF NOT EXISTS q_pending ON queue(state,priority DESC,created_at)")
-        # Additive table, not a destructive rewrite of the installed queue.
-        db.execute("""CREATE TABLE IF NOT EXISTS queue_idempotency (
-            key TEXT PRIMARY KEY, request_sha256 TEXT NOT NULL, task_id TEXT NOT NULL UNIQUE
-        )""")
-        db.commit()
-        for file in [path, Path(str(path)+"-wal"), Path(str(path)+"-shm")]:
-            if file.exists():
-                file.chmod(0o600)
-        return db
-    except BaseException:
-        db.close()
-        raise
+    with _schema_lock(folder):
+        db = sqlite3.connect(path, timeout=DB_TIMEOUT)
+        try:
+            db.execute("PRAGMA busy_timeout=5000")
+            if db.execute("PRAGMA journal_mode").fetchone()[0].lower()!="wal":
+                mode=db.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+                if mode.lower()!="wal":
+                    raise RuntimeError("queue WAL unavailable")
+            names={row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE name IN ('queue','q_pending','queue_idempotency')")}
+            if names!={"queue","q_pending","queue_idempotency"}:
+                db.execute("""CREATE TABLE IF NOT EXISTS queue (
+                    id TEXT PRIMARY KEY,
+                    task TEXT NOT NULL,
+                    script TEXT,
+                    priority INTEGER NOT NULL,
+                    state TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL,
+                    started_at INTEGER,
+                    finished_at INTEGER,
+                    exit_code INTEGER,
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    cancel_requested INTEGER NOT NULL DEFAULT 0,
+                    result_code TEXT
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS q_pending ON queue(state,priority DESC,created_at)")
+                # Additive table, not a destructive rewrite of the installed queue.
+                db.execute("""CREATE TABLE IF NOT EXISTS queue_idempotency (
+                    key TEXT PRIMARY KEY, request_sha256 TEXT NOT NULL, task_id TEXT NOT NULL UNIQUE
+                )""")
+                db.commit()
+            for file in [path, Path(str(path)+"-wal"), Path(str(path)+"-shm")]:
+                try:
+                    if file.stat().st_mode & 0o777 != 0o600:
+                        file.chmod(0o600)
+                except FileNotFoundError:
+                    pass
+            return db
+        except BaseException:
+            db.close()
+            raise
 
 
 def safe_script(value, root=None):
