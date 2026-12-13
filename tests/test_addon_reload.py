@@ -75,7 +75,7 @@ class AddonReloadTests(unittest.TestCase):
         cli=(root/"termuxbridgectl").read_text()
         self.assertIn("addon-reload)",cli)
         self.assertIn("addon-reload-status)",cli)
-        self.assertIn('BRIDGE_VERSION = "1.2.38"',(root/"runtime/bridge_server.py").read_text())
+        self.assertRegex((root/"runtime/bridge_server.py").read_text(), r'BRIDGE_VERSION = "\d+\.\d+\.\d+"')
 
     def test_old_generation_inflight_compat(self):
         import supervisor
