@@ -7,6 +7,8 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import json
+import hashlib
+import re
 import os
 from pathlib import Path
 import sqlite3
@@ -55,6 +57,10 @@ def queue_db(root=None):
             result_code TEXT
         )""")
         db.execute("CREATE INDEX IF NOT EXISTS q_pending ON queue(state,priority DESC,created_at)")
+        # Additive table, not a destructive rewrite of the installed queue.
+        db.execute("""CREATE TABLE IF NOT EXISTS queue_idempotency (
+            key TEXT PRIMARY KEY, request_sha256 TEXT NOT NULL, task_id TEXT NOT NULL UNIQUE
+        )""")
         db.commit()
         for file in [path, Path(str(path)+"-wal"), Path(str(path)+"-shm")]:
             if file.exists():
@@ -81,23 +87,39 @@ def safe_script(value, root=None):
     return str(path)
 
 
-def submit(task, script=None, priority=5, *, root=None):
+def submit(task, script=None, priority=5, *, root=None, idempotency_key=None):
     if task not in {"health", "script"}:
         raise ValueError("task must be health or script")
-    if not isinstance(priority,int) or not 0 <= priority <= 9:
+    if type(priority) is not int or not 0 <= priority <= 9:
         raise ValueError("priority must be 0..9")
-    script = safe_script(script, root) if task == "script" else None
     if task == "health" and script is not None:
         raise ValueError("health task accepts no script")
+    if task == "script" and (not isinstance(script,str) or not script or len(script)>500):
+        raise ValueError("script path required")
+    if idempotency_key is not None and (not isinstance(idempotency_key,str) or not re.fullmatch(r"[a-f0-9]{32,64}",idempotency_key)):
+        raise ValueError("idempotency key must be 32..64 lowercase hex characters")
+    request_hash = hashlib.sha256(json.dumps([task,script,priority],separators=(",",":")).encode()).hexdigest()
     now = int(time.time())
     jid = uuid.uuid4().hex
     with contextlib.closing(queue_db(root)) as db:
         db.execute("BEGIN IMMEDIATE")
+        if idempotency_key is not None:
+            existing=db.execute("SELECT request_sha256,task_id FROM queue_idempotency WHERE key=?",(idempotency_key,)).fetchone()
+            if existing:
+                if existing[0]!=request_hash:
+                    raise ValueError("idempotency key reused for different request")
+                row=db.execute("SELECT state FROM queue WHERE id=?",(existing[1],)).fetchone()
+                if not row:
+                    raise RuntimeError("idempotency record requires reconciliation")
+                return {"id":existing[1],"state":row[0],"task":task,"priority":priority,"reused":True}
+        script = safe_script(script, root) if task == "script" else None
         count = db.execute("SELECT COUNT(*) FROM queue WHERE state IN ('QUEUED','RUNNING')").fetchone()[0]
         if count >= MAX_QUEUED:
             raise RuntimeError("queue capacity reached")
         db.execute("INSERT INTO queue (id,task,script,priority,state,created_at,updated_at) VALUES (?,?,?,?,?,?,?)",
                    (jid,task,script,priority,"QUEUED",now,now))
+        if idempotency_key is not None:
+            db.execute("INSERT INTO queue_idempotency(key,request_sha256,task_id) VALUES(?,?,?)",(idempotency_key,request_hash,jid))
         db.commit()
     return {"id":jid,"state":"QUEUED","task":task,"priority":priority}
 
@@ -142,8 +164,14 @@ def retry(jid, *, root=None):
     if item["state"] not in ("NEEDS_REVIEW","FAILED","CANCELLED"):
         raise ValueError("retry only for NEEDS_REVIEW, FAILED, CANCELLED")
     with contextlib.closing(queue_db(root)) as db:
-        db.execute("UPDATE queue SET state='QUEUED',cancel_requested=0,exit_code=NULL,result_code=NULL,updated_at=? WHERE id=? AND state=?",
-                   (int(time.time()),jid,item["state"]))
+        db.execute("BEGIN IMMEDIATE")
+        count=db.execute("SELECT COUNT(*) FROM queue WHERE state IN ('QUEUED','RUNNING')").fetchone()[0]
+        if count>=MAX_QUEUED:
+            raise RuntimeError("queue capacity reached")
+        changed=db.execute("UPDATE queue SET state='QUEUED',cancel_requested=0,exit_code=NULL,result_code=NULL,started_at=NULL,finished_at=NULL,updated_at=? WHERE id=? AND state=?",
+                   (int(time.time()),jid,item["state"])).rowcount
+        if changed != 1:
+            raise RuntimeError("queue state changed; reconcile before retry")
         db.commit()
     return status(jid,root=root)
 

@@ -2,7 +2,7 @@
 """Small dependency-free MCP stdio server for a private Termux bridge."""
 from __future__ import annotations
 
-BRIDGE_VERSION = "1.2.38"
+BRIDGE_VERSION = "1.2.39"
 
 import hashlib
 import hmac
@@ -17,13 +17,15 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import tempfile
 
 try:
     from .execution_core import execute as streaming_execute
-    from . import queue_core
+    from . import queue_core, toolkit_core
 except ImportError:
     from execution_core import execute as streaming_execute
     import queue_core
+    import toolkit_core
 
 ROOT = Path(os.environ.get("TERMUX_BRIDGE_ROOT", Path.home())).resolve()
 SHARED_ROOT = Path("/storage/emulated/0").resolve()
@@ -88,7 +90,7 @@ TOOLS = [
     {"name": "stop_job", "title": "Stop tracked job", "description": "Send SIGTERM to an identity-verified job launched by this bridge, never SIGKILL.", "inputSchema": schema({"job_id": {"type": "string", "pattern": "^[0-9]{8}T[0-9]{6}Z-[0-9]+$"}}, ["job_id"]), "annotations": {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False}},
     {"name": "job_status", "title": "Check background job", "description": "Check whether a bridge job is still running.", "inputSchema": schema({"job_id": {"type": "string", "pattern": "^[0-9]{8}T[0-9]{6}Z-[0-9]+$"}}, ["job_id"]), "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
     {"name": "read_job_log", "title": "Read background job log", "description": "Read the tail of a background job log without exposing bridge secrets.", "inputSchema": schema({"job_id": {"type": "string"}, "max_chars": {"type": "integer", "minimum": 1, "maximum": 256_000, "default": 20000}}, ["job_id"]), "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
-    {"name": "queue_submit", "title": "Queue a durable Termux task", "description": "Submit a named health check or existing .sh inside the bridge root. SQLite stores no command arguments or credentials.", "inputSchema": schema({"task": {"type": "string", "enum": ["health", "script"]}, "script": {"type": "string"}, "priority": {"type": "integer", "minimum": 0, "maximum": 9, "default": 5}}, ["task"]), "annotations": {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": True}},
+    {"name": "queue_submit", "title": "Queue a durable Termux task", "description": "Submit a named health check or existing .sh inside the bridge root. SQLite stores no command arguments or credentials.", "inputSchema": schema({"task": {"type": "string", "enum": ["health", "script"]}, "script": {"type": "string"}, "priority": {"type": "integer", "minimum": 0, "maximum": 9, "default": 5}, "idempotency_key": {"type": "string", "pattern": "^[a-f0-9]{32,64}$"}}, ["task"]), "annotations": {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": True}},
     {"name": "queue_list", "title": "List queued tasks", "description": "List persistent queue states, IDs and result codes.", "inputSchema": schema({"limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 25}}), "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
     {"name": "queue_status", "title": "Inspect queued task", "description": "Read persisted task state and recorded exit status.", "inputSchema": schema({"id": {"type": "string", "pattern": "^[0-9a-f]{32}$"}}, ["id"]), "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
     {"name": "queue_cancel", "title": "Cancel queued task", "description": "Cancel pending task or request termination of a running managed task.", "inputSchema": schema({"id": {"type": "string", "pattern": "^[0-9a-f]{32}$"}}, ["id"]), "annotations": {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False}},
@@ -103,6 +105,8 @@ TOOLS = [
     {"name": "spotify_migrator", "title": "Run Spotify safe migrator", "description": "Run snapshot, resolve, plan, apply, verify, or status using spotify_v31_safe.py. Apply is a write action and ChatGPT should ask for confirmation.", "inputSchema": schema({"action": {"type": "string", "enum": ["snapshot", "resolve", "plan", "apply", "verify", "status"]}, "project_dir": {"type": "string", "default": "storage/downloads/Spotify_V3.1/work_v31/package"}, "background": {"type": "boolean", "default": True}}, ["action"]), "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": True}},
 ]
 
+
+TOOLS.extend(toolkit_core.tool_records())
 
 # Each built-in adapter initializes independently. A broken optional adapter
 # cannot abort startup or interfere with the core MCP router.
@@ -274,11 +278,14 @@ def start(argv, cwd):
     JOBS.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     JOBS.chmod(0o700)
-    log = JOBS / f"pending-{stamp}-{os.getpid()}.log"
-    fh = log.open("ab", buffering=0)
-    log.chmod(0o600)
+    fd, pending = tempfile.mkstemp(prefix=f"pending-{stamp}-", suffix=".log", dir=JOBS)
+    log = Path(pending)
+    fh = os.fdopen(fd, "ab", buffering=0)
     try:
         proc = subprocess.Popen(checked_argv(argv), cwd=execution_cwd(cwd), stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, env=os.environ.copy())
+    except BaseException:
+        log.unlink(missing_ok=True)
+        raise
     finally:
         fh.close()
     job_id = f"{stamp}-{proc.pid}"
@@ -291,6 +298,8 @@ def start(argv, cwd):
 
 
 def call(name, a):
+    if name in toolkit_core.TOOL_NAMES:
+        return toolkit_core.dispatch(name, a, call=call, tools=TOOLS, root=ROOT, version=BRIDGE_VERSION)
     if name == "ecosystem_adapter_status":
         return ADAPTERS.status()
     if name == "ecosystem_dashboard":
@@ -309,7 +318,7 @@ def call(name, a):
     if name == "ecosystem_chaos_test":
         return ecosystem_core.chaos_selftest()
     if name == "queue_submit":
-        return queue_core.submit(a["task"], a.get("script"), a.get("priority", 5))
+        return queue_core.submit(a["task"], a.get("script"), a.get("priority", 5), idempotency_key=a.get("idempotency_key"))
     if name == "queue_list":
         return queue_core.listing(a.get("limit", 25))
     if name == "queue_status":
@@ -321,12 +330,12 @@ def call(name, a):
     if name == "bridge_diagnostics": return bridge_diagnostics()
     if name == "termux_status":
         active = 0
-        JOBS.mkdir(parents=True, exist_ok=True)
         for f in JOBS.glob("*.json"):
             try:
-                pid = json.loads(f.read_text())["pid"]
-                os.kill(pid, 0); active += 1
-            except Exception: pass
+                if job_alive(json.loads(f.read_text())):
+                    active += 1
+            except (OSError, ValueError, TypeError, AttributeError):
+                pass
         return {"ok": True, "root": str(ROOT), "python": sys.version.split()[0], "active_jobs": active, "command_mode": COMMAND_MODE, "execution": "unrestricted-as-Termux-user"}
     if name in {"list_files", "list_files_page"}:
         p = inside(a.get("path", ".")); limit = a.get("limit", 100); offset = a.get("offset", 0)
@@ -339,7 +348,7 @@ def call(name, a):
         with p.open("rb") as file:
             file.seek(offset); data = file.read(n + 1)
         digest = None
-        if a.get("include_sha256", True):
+        if a.get("include_sha256", name == "read_text"):
             h = hashlib.sha256()
             with p.open("rb") as file:
                 for chunk in iter(lambda: file.read(1024 * 1024), b""): h.update(chunk)
@@ -354,15 +363,16 @@ def call(name, a):
         files = [base] if base.is_file() else base.rglob("*")
         for p in files:
             if len(hits) >= limit: break
-            if not p.is_file() or p.stat().st_size > max_bytes: continue
             try:
-                for number, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+                if p.is_symlink() or not p.is_file() or p.stat().st_size > max_bytes: continue
+                resolved = inside(p)
+                for number, line in enumerate(resolved.read_text(encoding="utf-8").splitlines(), 1):
                     if query in line:
                         if seen >= offset:
-                            hits.append({"path": str(p.relative_to(ROOT)), "line": number, "text": line[:2000]})
+                            hits.append({"path": str(p.relative_to(ROOT) if p.is_relative_to(ROOT) else p), "line": number, "text": line[:2000]})
                             if len(hits) >= limit: break
                         seen += 1
-            except (UnicodeDecodeError, OSError): pass
+            except (UnicodeDecodeError, OSError, ValueError): pass
         return {"query": query, "hits": hits, "limited": len(hits) >= limit,
                 "offset": offset, "next_offset": offset + len(hits) if len(hits) >= limit else None}
     if name == "write_text":

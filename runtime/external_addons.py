@@ -85,15 +85,17 @@ class ExternalAddonRegistry:
             app_tools.add(record["name"])
         virtual=getattr(mod,"VIRTUAL_SCHEMES",{})
         if not isinstance(virtual,dict):raise ValueError("invalid virtual schemes")
+        prepared_virtual={}
         for scheme,method_name in virtual.items():
             if not isinstance(scheme,str) or not SCHEME.fullmatch(scheme) or not isinstance(method_name,str):raise ValueError("invalid virtual scheme")
             if scheme in self.virtual:raise ValueError("duplicate virtual scheme")
             method=getattr(mod,method_name,None)
             if not callable(method):raise ValueError("virtual handler missing")
-            self.virtual[scheme]=(manifest["name"],method)
+            prepared_virtual[scheme]=(manifest["name"],method)
         name=manifest["name"]
         self.modules[name]=mod;self.handlers[name]=handlers;self.manifests[name]=manifest
         self.info[name]={"status":"READY","version":manifest["version"],"namespace":namespace,"tools":len(records),"failures":0,"path":str(current)}
+        self.virtual.update(prepared_virtual)
         self.ui_resources.update(prepared)
         self.ui_tools.update(app_tools)
         for tool in handlers:self.tool_to_addon[tool]=name
@@ -147,4 +149,6 @@ class ExternalAddonRegistry:
             if isinstance(exc,(ValueError,TypeError,PermissionError)):raise
             raise RuntimeError("addon virtual read failed: "+addon) from None
     def status(self):
-        return {name:{**info,"isolated":self.blocked_until.get(name,0)>time.monotonic()} for name,info in self.info.items()}
+        return {name:{**info,"isolated":self.blocked_until.get(name,0)>time.monotonic(),
+                      "circuit_open":self.blocked_until.get(name,0)>time.monotonic(),
+                      "process_isolation":False} for name,info in self.info.items()}
