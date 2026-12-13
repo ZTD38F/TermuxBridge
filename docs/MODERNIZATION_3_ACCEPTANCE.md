@@ -2,14 +2,14 @@
 
 The owner-approved 30×5 scope is tracked below. This is a staged engineering program, not a declaration that all work is complete. A package is verified only after the applicable implementation, regression and independent real-client checks pass. Preserve existing tool contracts, the stable deployment channel, addon ownership, Android permission boundaries, and the single queue. Do not replay an unknown mutation.
 
-## Foundation candidate (v1.2.39)
+## Foundation candidate (v1.2.40)
 
 - Additive diagnostic toolkit: `toolkit_discover`, `toolkit_run`, `toolkit_batch`. Explicit read-only allowlist; validate the full batch before dispatch; at most 8 operations and 64 KB per result. Registration is not availability. The catalog hash is independent of listing order.
-- Optional opaque 32–64 hex `idempotency_key` for `queue_submit`. Exact request replay returns the original task ID and recorded state; conflicting reuse fails. It does not claim exactly-once execution of arbitrary scripts. An interrupted script still requires review.
+- Required opaque 32–64 hex `idempotency_key` for the additive `queue_submit_idempotent` tool. The original `queue_submit` schema is unchanged. Exact request replay returns the original task ID and recorded state; conflicting reuse fails. It does not claim exactly-once execution of arbitrary scripts. An interrupted script still requires review.
 - Bound command completion even when a descendant retains stdout or stdout closes before the leader exits; mark incomplete output explicitly; never signal an unverified reused process group.
 - Concurrent background jobs use private unique pending log files. Status verifies PID birth identity. Chunk reads honor the advertised default of no full-file hash. Search handles shared-storage paths and avoids symlink entries.
 - Failed addon registration cannot publish a partial virtual scheme. Preserve the legacy `isolated` field (circuit-breaker state), and explicitly distinguish it from actual process isolation.
-- Existing runtime compatibility and release bundle retained. No permissions expanded or production restart required for candidate testing.
+- Existing runtime compatibility and release bundle retained. The v1.2.39 release was correctly refused by the deployed updater because it altered the legacy queue schema. v1.2.40 restores it and uses an additive tool. No permissions expanded or production restart required for candidate testing.
 
 ## Scope matrix
 
