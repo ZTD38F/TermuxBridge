@@ -12,8 +12,8 @@ import sys
 import time
 
 HOUR=3600
-UPDATE_INTERVALS={"CHARGING":3600,"BATTERY_NORMAL":3*HOUR,
-                  "BATTERY_LOW":6*HOUR,"UNKNOWN":3*HOUR}
+# Owner performance-first policy: battery telemetry is observational only.
+UPDATE_INTERVALS={mode:HOUR for mode in ("CHARGING","BATTERY_NORMAL","BATTERY_LOW","UNKNOWN")}
 CRITICAL_CODES={"MCP_BACKEND_DOWN","SUPERVISOR_DOWN","TUNNEL_DOWN",
                 "DNS_PROXY_DOWN","QUEUE_STALLED","UPDATE_STALLED","STORAGE_CRITICAL",
                 "VERSION_MISMATCH"}
@@ -77,7 +77,7 @@ def update_policy(root,now=None, *, battery=None, force=False):
     old=load(root/"state/energy.json")
     last=int(old.get("last_successful_update_check",0) or 0)
     interval=UPDATE_INTERVALS.get(mode,UPDATE_INTERVALS["UNKNOWN"])
-    # Never defer first update because battery telemetry is absent.
+    # Check on the existing hourly cadence regardless of charge or telemetry.
     due=force or last<=0 or now-last>=interval or last>now+600
     result={"battery_mode":mode,"battery_percent":b.get("percent"),
             "network_check_due":bool(due),"check_interval_seconds":interval,

@@ -48,7 +48,7 @@ else
 fi
 
 if [[ "$network_due" == "SKIP" ]]; then
-  echo "Power policy: verified release check deferred; local health still checked" >>"$LOG"
+  echo "Hourly cadence: release already checked; local health still checked" >>"$LOG"
 elif [[ -x "$ROOT/update_termux.sh" ]]; then
   # Execute a private snapshot so an in-progress upgrade cannot change its
   # own script. Clean up even if the network check fails.

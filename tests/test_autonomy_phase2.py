@@ -37,21 +37,24 @@ class AutonomyTests(unittest.TestCase):
         self.assertEqual(a.classify(offline)["fault_code"],"TUNNEL_DOWN")
         self.assertFalse(a.classify(backend)["remote_connectivity_verified"])
 
-    def test_adaptive_power_respects_battery_and_first_run(self):
+    def test_update_cadence_independent_of_charge_and_first_run(self):
         at=10_000_000
         low={"mode":"BATTERY_LOW","percent":20}
-        first=a.update_policy(self.root,now=at,battery=low)
-        self.assertTrue(first["network_check_due"])
+        self.assertTrue(a.update_policy(self.root,now=at,battery=low)["network_check_due"])
         a.mark_update_success(self.root,when=at)
-        within=a.update_policy(self.root,now=at+4*3600,battery=low)
-        self.assertFalse(within["network_check_due"])
-        at_six=a.update_policy(self.root,now=at+6*3600,battery=low)
-        self.assertTrue(at_six["network_check_due"])
-        charged={"mode":"CHARGING","percent":80}
-        self.assertTrue(a.update_policy(self.root,now=at+3600,battery=charged)["network_check_due"])
-        self.assertEqual(a.battery_state({"plugged":"UNPLUGGED","status":"DISCHARGING","percentage":12})["mode"],"BATTERY_LOW")
+        for level in range(101):
+            for plugged in ("UNPLUGGED","PLUGGED_USB"):
+                battery=a.battery_state({"plugged":plugged,"percentage":level})
+                early=a.update_policy(self.root,now=at+3599,battery=battery)
+                due=a.update_policy(self.root,now=at+3600,battery=battery)
+                self.assertEqual(early["check_interval_seconds"],3600)
+                self.assertFalse(early["network_check_due"])
+                self.assertTrue(due["network_check_due"])
+        unknown={"mode":"UNKNOWN","percent":None}
+        self.assertTrue(a.update_policy(self.root,now=at+3600,battery=unknown)["network_check_due"])
+        self.assertTrue(a.update_policy(self.root,now=at+1,battery=low,force=True)["network_check_due"])
+        self.assertEqual(a.battery_state({"plugged":"UNPLUGGED","percentage":12})["mode"],"BATTERY_LOW")
         self.assertEqual(a.battery_state({"plugged":"PLUGGED_USB","percentage":12})["mode"],"CHARGING")
-        self.assertTrue(a.update_policy(self.root,now=at+3600,battery=low,force=True)["network_check_due"])
 
     def test_missing_android_battery_falls_back_safely(self):
         self.assertEqual(a.battery_state({"percentage":"unknown"})["mode"],"UNKNOWN")
